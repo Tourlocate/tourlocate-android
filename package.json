@@ -6,7 +6,8 @@
   "license": "GPL-3.0-or-later",
   "scripts": {
     "sync": "cap sync",
-    "open:android": "cap open android"
+    "open:android": "cap open android",
+    "assets": "npx @capacitor/assets@3 generate --android --iconBackgroundColor '#ffffff' --iconBackgroundColorDark '#ffffff'"
   },
   "dependencies": {
     "@capacitor/android": "^6.1.2",
