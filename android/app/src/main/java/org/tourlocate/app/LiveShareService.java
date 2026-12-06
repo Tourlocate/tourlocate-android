@@ -40,13 +40,27 @@ public class LiveShareService extends Service {
 
     private LocationManager lm;
     private LocationListener listener;
-    private String url, token, secret;
+    private String url, token, secret, lang;
     private volatile long lastPost = 0;
 
     @Override
     public void onCreate() {
         super.onCreate();
-        createChannel();
+        // Kanal wird erst in onStartCommand angelegt — dann ist die Sprache bekannt.
+    }
+
+    // Bekannte Sprachcodes, sonst Deutsch.
+    private static String normalizeLang(String l) {
+        if ("en".equals(l) || "fr".equals(l) || "es".equals(l) || "de".equals(l)) return l;
+        return "de";
+    }
+
+    // Übersetzung passend zur gewählten App-Sprache.
+    private String txt(String de, String en, String fr, String es) {
+        if ("en".equals(lang)) return en;
+        if ("fr".equals(lang)) return fr;
+        if ("es".equals(lang)) return es;
+        return de;
     }
 
     @Override
@@ -58,11 +72,13 @@ public class LiveShareService extends Service {
         url = intent.getStringExtra("url");
         token = intent.getStringExtra("token");
         secret = intent.getStringExtra("secret");
+        lang = normalizeLang(intent.getStringExtra("lang"));
         if (url == null || token == null || secret == null) {
             stopSelf();
             return START_NOT_STICKY;
         }
 
+        createChannel(); // jetzt mit bekannter Sprache (idempotent; aktualisiert Name/Beschreibung)
         Notification n = buildNotification();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
@@ -147,7 +163,11 @@ public class LiveShareService extends Service {
             ? PendingIntent.getActivity(this, 0, open, flags) : null;
         return new NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Tourlocate")
-            .setContentText("Dein Standort wird gerade geteilt")
+            .setContentText(txt(
+                "Dein Standort wird gerade geteilt",
+                "Your location is being shared",
+                "Votre position est en cours de partage",
+                "Se está compartiendo tu ubicación"))
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             // Großes Farb-Logo in der aufgeklappten Benachrichtigung /
             // auf dem Sperrbildschirm; kleines Status-Icon bleibt die
@@ -161,8 +181,14 @@ public class LiveShareService extends Service {
     private void createChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel ch = new NotificationChannel(
-                CHANNEL_ID, "Live-Standort", NotificationManager.IMPORTANCE_LOW);
-            ch.setDescription("Zeigt an, dass dein Standort geteilt wird.");
+                CHANNEL_ID,
+                txt("Live-Standort", "Live location", "Position en temps réel", "Ubicación en tiempo real"),
+                NotificationManager.IMPORTANCE_LOW);
+            ch.setDescription(txt(
+                "Zeigt an, dass dein Standort geteilt wird.",
+                "Shows that your location is being shared.",
+                "Indique que votre position est partagée.",
+                "Indica que se está compartiendo tu ubicación."));
             NotificationManager nm = getSystemService(NotificationManager.class);
             if (nm != null) nm.createNotificationChannel(ch);
         }

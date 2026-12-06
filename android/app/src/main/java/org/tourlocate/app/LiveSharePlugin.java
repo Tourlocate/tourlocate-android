@@ -23,6 +23,7 @@ public class LiveSharePlugin extends Plugin {
         String url = call.getString("url");
         String token = call.getString("token");
         String secret = call.getString("secret");
+        String lang = call.getString("lang"); // optional (de/en/fr/es); Dienst normalisiert
         if (url == null || token == null || secret == null) {
             call.reject("missing-args");
             return;
@@ -31,6 +32,7 @@ public class LiveSharePlugin extends Plugin {
         i.putExtra("url", url);
         i.putExtra("token", token);
         i.putExtra("secret", secret);
+        i.putExtra("lang", lang);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             getContext().startForegroundService(i);
         } else {
