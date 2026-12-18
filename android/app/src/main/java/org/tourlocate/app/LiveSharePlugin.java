@@ -1,13 +1,17 @@
 package org.tourlocate.app;
 
+import android.Manifest;
 import android.content.Intent;
 import android.os.Build;
 
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 
 /**
  * Brücke zwischen Web-App und LiveShareService. Die Web-App ruft beim Start des
@@ -15,24 +19,50 @@ import com.getcapacitor.annotation.CapacitorPlugin;
  * dann den Standort-Upload (auch bei gesperrtem Bildschirm). isRunning() lässt
  * die Web-App einen schon laufenden Dienst erkennen (z. B. nach Seitenwechsel).
  */
-@CapacitorPlugin(name = "LiveShare")
+@CapacitorPlugin(
+    name = "LiveShare",
+    permissions = {
+        @Permission(alias = "location", strings = {
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        })
+    }
+)
 public class LiveSharePlugin extends Plugin {
 
     @PluginMethod
     public void startSharing(PluginCall call) {
-        String url = call.getString("url");
-        String token = call.getString("token");
-        String secret = call.getString("secret");
-        String lang = call.getString("lang"); // optional (de/en/fr/es); Dienst normalisiert
-        if (url == null || token == null || secret == null) {
+        if (call.getString("url") == null || call.getString("token") == null
+                || call.getString("secret") == null) {
             call.reject("missing-args");
             return;
         }
+        // Ab Android 14 verlangt ein Foreground-Service vom Typ „location" eine
+        // erteilte Standort-Laufzeitberechtigung — sonst wirft startForeground
+        // eine SecurityException und die App stürzt ab. Daher hier VOR dem Start
+        // prüfen und ggf. anfordern; der Dienst läuft erst nach der Freigabe an.
+        if (getPermissionState("location") == PermissionState.GRANTED) {
+            launchService(call);
+        } else {
+            requestPermissionForAlias("location", call, "locationPermCallback");
+        }
+    }
+
+    @PermissionCallback
+    private void locationPermCallback(PluginCall call) {
+        if (getPermissionState("location") == PermissionState.GRANTED) {
+            launchService(call);
+        } else {
+            call.reject("no-location-permission");
+        }
+    }
+
+    private void launchService(PluginCall call) {
         Intent i = new Intent(getContext(), LiveShareService.class);
-        i.putExtra("url", url);
-        i.putExtra("token", token);
-        i.putExtra("secret", secret);
-        i.putExtra("lang", lang);
+        i.putExtra("url", call.getString("url"));
+        i.putExtra("token", call.getString("token"));
+        i.putExtra("secret", call.getString("secret"));
+        i.putExtra("lang", call.getString("lang")); // optional (de/en/fr/es)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             getContext().startForegroundService(i);
         } else {
