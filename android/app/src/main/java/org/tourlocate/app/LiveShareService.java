@@ -1,11 +1,13 @@
 package org.tourlocate.app;
 
+import android.Manifest;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.graphics.BitmapFactory;
 import android.location.Location;
@@ -17,6 +19,7 @@ import android.os.IBinder;
 import android.os.Looper;
 
 import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
 
 import org.json.JSONObject;
 
@@ -74,6 +77,19 @@ public class LiveShareService extends Service {
         secret = intent.getStringExtra("secret");
         lang = normalizeLang(intent.getStringExtra("lang"));
         if (url == null || token == null || secret == null) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+
+        // Absicherung: Ohne erteilte Standort-Laufzeitberechtigung darf ein
+        // Foreground-Service vom Typ „location" ab Android 14 nicht starten —
+        // startForeground würfe sonst eine SecurityException und die App stürzte
+        // ab. Normalerweise fordert LiveSharePlugin die Freigabe vorher an;
+        // falls der Dienst dennoch ohne sie anläuft, hier sauber beenden.
+        boolean hasLocation =
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            || ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        if (!hasLocation) {
             stopSelf();
             return START_NOT_STICKY;
         }
