@@ -45,6 +45,7 @@ public class LiveShareService extends Service {
     private LocationListener listener;
     private String url, token, secret, lang;
     private volatile long lastPost = 0;
+    private boolean locationStarted = false; // Standort-Updates nur einmal anmelden
 
     @Override
     public void onCreate() {
@@ -72,14 +73,7 @@ public class LiveShareService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
-        url = intent.getStringExtra("url");
-        token = intent.getStringExtra("token");
-        secret = intent.getStringExtra("secret");
         lang = normalizeLang(intent.getStringExtra("lang"));
-        if (url == null || token == null || secret == null) {
-            stopSelf();
-            return START_NOT_STICKY;
-        }
 
         // Absicherung: Ohne erteilte Standort-Laufzeitberechtigung darf ein
         // Foreground-Service vom Typ „location" ab Android 14 nicht starten —
@@ -94,15 +88,33 @@ public class LiveShareService extends Service {
             return START_NOT_STICKY;
         }
 
+        // Zweistufiger Start: Der erste Aufruf („prepare") kommt sofort beim
+        // Antippen OHNE Zugangsdaten — nur um die Benachrichtigung anzuzeigen
+        // („Verbinde…"), ohne auf die Server-Runde zu warten. Der zweite Aufruf
+        // (startSharing) reicht url/token/secret nach, sobald der Server die
+        // Freigabe angelegt hat; dann beginnt der eigentliche Upload.
+        String u = intent.getStringExtra("url");
+        String t = intent.getStringExtra("token");
+        String s = intent.getStringExtra("secret");
+        if (u != null && t != null && s != null) {
+            url = u; token = t; secret = s;
+        }
+        boolean ready = (url != null && token != null && secret != null);
+
         createChannel(); // jetzt mit bekannter Sprache (idempotent; aktualisiert Name/Beschreibung)
-        Notification n = buildNotification();
+        Notification n = buildNotification(!ready);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
         } else {
             startForeground(NOTIF_ID, n);
         }
         RUNNING = true;
-        startLocation();
+
+        // Standort-Upload erst starten, wenn die Zugangsdaten da sind (einmalig).
+        if (ready && !locationStarted) {
+            locationStarted = true;
+            startLocation();
+        }
         return START_STICKY;
     }
 
@@ -171,19 +183,26 @@ public class LiveShareService extends Service {
         }).start();
     }
 
-    private Notification buildNotification() {
+    private Notification buildNotification(boolean connecting) {
         Intent open = getPackageManager().getLaunchIntentForPackage(getPackageName());
         int flags = PendingIntent.FLAG_UPDATE_CURRENT
             | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
         PendingIntent pi = (open != null)
             ? PendingIntent.getActivity(this, 0, open, flags) : null;
-        return new NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Tourlocate")
-            .setContentText(txt(
+        String text = connecting
+            ? txt(
+                "Standort wird verbunden…",
+                "Connecting location…",
+                "Connexion de la position…",
+                "Conectando la ubicación…")
+            : txt(
                 "Dein Standort wird gerade geteilt",
                 "Your location is being shared",
                 "Votre position est en cours de partage",
-                "Se está compartiendo tu ubicación"))
+                "Se está compartiendo tu ubicación");
+        return new NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle("Tourlocate")
+            .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             // Großes Farb-Logo in der aufgeklappten Benachrichtigung /
             // auf dem Sperrbildschirm; kleines Status-Icon bleibt die

@@ -70,6 +70,41 @@ public class LiveSharePlugin extends Plugin {
         }
     }
 
+    // Erststufe des zweistufigen Starts: Dienst sofort beim Antippen anwerfen —
+    // ohne Zugangsdaten, nur um die Benachrichtigung („Verbinde…") ohne Warten
+    // auf die Server-Runde anzuzeigen. Token/Secret kommen gleich per
+    // startSharing nach. Berechtigungen hier genauso prüfen/anfordern.
+    @PluginMethod
+    public void prepare(PluginCall call) {
+        boolean needLocation = getPermissionState("location") != PermissionState.GRANTED;
+        boolean needNotif = getPermissionState("notifications") != PermissionState.GRANTED;
+        if (needLocation || needNotif) {
+            requestAllPermissions(call, "preparePermsCallback");
+        } else {
+            launchConnecting(call);
+        }
+    }
+
+    @PermissionCallback
+    private void preparePermsCallback(PluginCall call) {
+        if (getPermissionState("location") == PermissionState.GRANTED) {
+            launchConnecting(call);
+        } else {
+            call.reject("no-location-permission");
+        }
+    }
+
+    private void launchConnecting(PluginCall call) {
+        Intent i = new Intent(getContext(), LiveShareService.class);
+        i.putExtra("lang", call.getString("lang")); // ohne url/token/secret → „Verbinde…"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            getContext().startForegroundService(i);
+        } else {
+            getContext().startService(i);
+        }
+        call.resolve();
+    }
+
     private void launchService(PluginCall call) {
         Intent i = new Intent(getContext(), LiveShareService.class);
         i.putExtra("url", call.getString("url"));
