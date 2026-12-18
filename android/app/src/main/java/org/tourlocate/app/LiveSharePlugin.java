@@ -25,6 +25,12 @@ import com.getcapacitor.annotation.PermissionCallback;
         @Permission(alias = "location", strings = {
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.ACCESS_COARSE_LOCATION
+        }),
+        // Ab Android 13 muss die Benachrichtigung des Foreground-Service zur
+        // Laufzeit freigegeben sein, sonst wird sie unsichtbar unterdrückt (der
+        // Dienst läuft zwar, aber in Kopfzeile/Sperrbildschirm erscheint nichts).
+        @Permission(alias = "notifications", strings = {
+            Manifest.permission.POST_NOTIFICATIONS
         })
     }
 )
@@ -37,19 +43,26 @@ public class LiveSharePlugin extends Plugin {
             call.reject("missing-args");
             return;
         }
-        // Ab Android 14 verlangt ein Foreground-Service vom Typ „location" eine
-        // erteilte Standort-Laufzeitberechtigung — sonst wirft startForeground
-        // eine SecurityException und die App stürzt ab. Daher hier VOR dem Start
-        // prüfen und ggf. anfordern; der Dienst läuft erst nach der Freigabe an.
-        if (getPermissionState("location") == PermissionState.GRANTED) {
-            launchService(call);
+        // Zwei Berechtigungen nötig:
+        //  - Standort (Pflicht): Ab Android 14 wirft ein Foreground-Service vom
+        //    Typ „location" ohne erteilte Freigabe eine SecurityException und die
+        //    App stürzt ab.
+        //  - Benachrichtigung (ab Android 13): sonst läuft der Dienst zwar, seine
+        //    Meldung bleibt aber in Kopfzeile/Sperrbildschirm unsichtbar.
+        // Fehlt eine davon, hier VOR dem Start anfordern.
+        boolean needLocation = getPermissionState("location") != PermissionState.GRANTED;
+        boolean needNotif = getPermissionState("notifications") != PermissionState.GRANTED;
+        if (needLocation || needNotif) {
+            requestAllPermissions(call, "permsCallback");
         } else {
-            requestPermissionForAlias("location", call, "locationPermCallback");
+            launchService(call);
         }
     }
 
     @PermissionCallback
-    private void locationPermCallback(PluginCall call) {
+    private void permsCallback(PluginCall call) {
+        // Standort ist zwingend; die Benachrichtigungsfreigabe ist „nice to
+        // have" — der Dienst läuft auch ohne sie (nur ohne sichtbare Meldung).
         if (getPermissionState("location") == PermissionState.GRANTED) {
             launchService(call);
         } else {
