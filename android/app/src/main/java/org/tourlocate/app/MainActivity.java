@@ -12,6 +12,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(GalleryPlugin.class);
         registerPlugin(LiveSharePlugin.class);
         registerPlugin(ServerConfigPlugin.class);
+        registerPlugin(SaveToDownloadsPlugin.class);
 
         // Server-Picker: Hat der Nutzer eine Instanz gewählt, wird sie hier —
         // vor super.onCreate — als server.url gesetzt. BridgeActivity nutzt
