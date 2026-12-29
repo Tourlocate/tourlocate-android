@@ -97,6 +97,7 @@ public class LiveSharePlugin extends Plugin {
     private void launchConnecting(PluginCall call) {
         Intent i = new Intent(getContext(), LiveShareService.class);
         i.putExtra("lang", call.getString("lang")); // ohne url/token/secret → „Verbinde…"
+        i.putExtra("record", Boolean.TRUE.equals(call.getBoolean("record", false))); // Strecken-Aufzeichnung?
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             getContext().startForegroundService(i);
         } else {
@@ -111,6 +112,7 @@ public class LiveSharePlugin extends Plugin {
         i.putExtra("token", call.getString("token"));
         i.putExtra("secret", call.getString("secret"));
         i.putExtra("lang", call.getString("lang")); // optional (de/en/fr/es)
+        i.putExtra("record", Boolean.TRUE.equals(call.getBoolean("record", false))); // Strecken-Aufzeichnung?
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             getContext().startForegroundService(i);
         } else {

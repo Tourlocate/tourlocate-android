@@ -44,6 +44,7 @@ public class LiveShareService extends Service {
     private LocationManager lm;
     private LocationListener listener;
     private String url, token, secret, lang;
+    private boolean record = false; // Strecke wird zusätzlich aufgezeichnet
     private volatile long lastPost = 0;
     private boolean locationStarted = false; // Standort-Updates nur einmal anmelden
 
@@ -74,6 +75,7 @@ public class LiveShareService extends Service {
             return START_NOT_STICKY;
         }
         lang = normalizeLang(intent.getStringExtra("lang"));
+        record = intent.getBooleanExtra("record", record); // beide Start-Intents tragen es
 
         // Absicherung: Ohne erteilte Standort-Laufzeitberechtigung darf ein
         // Foreground-Service vom Typ „location" ab Android 14 nicht starten —
@@ -195,11 +197,17 @@ public class LiveShareService extends Service {
                 "Connecting location…",
                 "Connexion de la position…",
                 "Conectando la ubicación…")
-            : txt(
-                "Dein Standort wird gerade geteilt",
-                "Your location is being shared",
-                "Votre position est en cours de partage",
-                "Se está compartiendo tu ubicación");
+            : (record
+                ? txt(
+                    "Standort geteilt + Strecke wird aufgezeichnet",
+                    "Location shared + track is being recorded",
+                    "Position partagée + trace en cours d’enregistrement",
+                    "Ubicación compartida + ruta en grabación")
+                : txt(
+                    "Dein Standort wird gerade geteilt",
+                    "Your location is being shared",
+                    "Votre position est en cours de partage",
+                    "Se está compartiendo tu ubicación"));
         return new NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Tourlocate")
             .setContentText(text)
